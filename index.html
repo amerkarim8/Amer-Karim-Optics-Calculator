@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amer Karim Optics Calculator</title>
+<style>
+:root{--ink:#13212c;--muted:#5b7085;--line:#d8e1e8;--bg:#f5f8fa;--accent:#0b6f9c;--warn:#a3231b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+header{background:var(--ink);color:#fff;padding:18px 20px}
+header h1{margin:0;font-size:1.25rem}
+header p{margin:4px 0 0;color:#b9cddc;font-size:.9rem}
+main{max-width:920px;margin:0 auto;padding:18px}
+section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:1.05rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label{display:block;font-weight:600;font-size:.88rem;margin-bottom:4px}
+input,select{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfdfe}
+input{direction:ltr;text-align:left}
+.hint{color:var(--muted);font-size:.82rem;margin:6px 0 0}
+button{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 18px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:.92rem;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right}
+td.num{font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left}
+.err{color:var(--warn);font-weight:600}
+svg{display:block;margin:10px auto;max-width:100%}
+footer{color:var(--muted);font-size:.82rem;text-align:center;padding:8px 0 24px}
+</style>
+<header>
+  <h1>Amer Karim Optics Calculator</h1>
+  <p>العدسة الرقيقة والمرآة الكروية وقانون سنل والزاوية الحرجة، مع رسم مسار الأشعة</p>
+</header>
+<main>
+<section>
+  <h2>1) الصورة في عدسة أو مرآة</h2>
+  <div class="grid">
+    <div><label for="mode">النوع</label><select id="mode" onchange="run()">
+      <option value="lens">عدسة رقيقة</option><option value="mirror">مرآة كروية</option></select></div>
+    <div><label for="f">البعد البؤري f (cm)</label><input id="f" value="10"></div>
+    <div><label for="d0">بعد الجسم do (cm)</label><input id="d0" value="30"></div>
+  </div>
+  <p class="hint">f سالب للعدسة المقعرة والمرآة المحدبة. للمرآة: f = R/2.</p>
+  <p style="margin-top:12px"><button onclick="run()">احسب الصورة</button></p>
+  <div id="out"></div>
+</section>
+
+<section>
+  <h2>2) انكسار الضوء</h2>
+  <div class="grid">
+    <div><label for="n1">معامل انكسار الوسط 1</label><input id="n1" value="1.5"></div>
+    <div><label for="n2">معامل انكسار الوسط 2</label><input id="n2" value="1"></div>
+    <div><label for="th">زاوية السقوط °</label><input id="th" value="30"></div>
+  </div>
+  <p style="margin-top:12px"><button onclick="runSnell()">احسب الانكسار</button></p>
+  <div id="sout"></div>
+</section>
+
+<section>
+  <h2>3) صانع العدسات</h2>
+  <div class="grid">
+    <div><label for="nn">معامل انكسار المادة</label><input id="nn" value="1.5"></div>
+    <div><label for="r1">نصف قطر السطح 1 R1</label><input id="r1" value="20"></div>
+    <div><label for="r2">نصف قطر السطح 2 R2</label><input id="r2" value="-20"></div>
+  </div>
+  <p class="hint">الإشارة: السطح المحدب في اتجاه الضوء موجب. عدسة محدبة الوجهين: R1 موجب و R2 سالب.</p>
+  <p style="margin-top:12px"><button onclick="runMaker()">احسب f</button></p>
+  <div id="mout"></div>
+</section>
+<footer>أداة طالب غير رسمية، من إعداد Amer Karim</footer>
+</main>
+<script src="lib.js"></script>
+<script>
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s).replace(/[&<>]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;'}[c]})}
+function n(v){return Number(v).toFixed(3).replace(/\.?0+$/,'')}
+function diagram(r){
+  var W=760,H=300,axis=190,cx=380;
+  var maxd=Math.max(Math.abs(r.do),Math.abs(r.di),Math.abs(r.f)*2,1);
+  var s=300/maxd;
+  var ox=cx-r.do*s;
+  var ih=r.m*60; if(!isFinite(ih)) ih=0;
+  var ix=cx+r.di*s;
+  var g='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="ray diagram">';
+  g+='<line x1="20" y1="'+axis+'" x2="'+(W-20)+'" y2="'+axis+'" stroke="#9fb3c4"/>';
+  g+='<line x1="'+cx+'" y1="30" x2="'+cx+'" y2="'+(H-30)+'" stroke="#0b6f9c" stroke-width="3"/>';
+  g+='<text x="'+cx+'" y="24" font-size="12" fill="#0b6f9c" text-anchor="middle">'+(document.getElementById('mode').value==='lens'?'العدسة':'المرآة')+'</text>';
+  [-1,1].forEach(function(k){
+    var fx=cx+k*r.f*s;
+    if(fx>20&&fx<W-20){g+='<circle cx="'+fx.toFixed(1)+'" cy="'+axis+'" r="3" fill="#e0592a"/><text x="'+fx.toFixed(1)+'" y="'+(axis+16)+'" font-size="11" fill="#e0592a" text-anchor="middle">F</text>'}
+  });
+  g+='<line x1="'+ox.toFixed(1)+'" y1="'+axis+'" x2="'+ox.toFixed(1)+'" y2="'+(axis-60)+'" stroke="#31465a" stroke-width="3"/>';
+  g+='<text x="'+ox.toFixed(1)+'" y="'+(axis+18)+'" font-size="12" fill="#31465a" text-anchor="middle">الجسم</text>';
+  if(isFinite(ix)&&Math.abs(ix)<4000&&Math.abs(ih)<200){
+    g+='<line x1="'+ix.toFixed(1)+'" y1="'+axis+'" x2="'+ix.toFixed(1)+'" y2="'+(axis-ih).toFixed(1)+'" stroke="#0b6f9c" stroke-width="3"/>';
+    g+='<text x="'+ix.toFixed(1)+'" y="'+(axis+(ih>0?18:-8)).toFixed(1)+'" font-size="12" fill="#0b6f9c" text-anchor="middle">الصورة</text>';
+    g+='<line x1="'+ox.toFixed(1)+'" y1="'+(axis-60)+'" x2="'+cx+'" y2="'+(axis-60)+'" stroke="#7aa6c2" stroke-dasharray="4 3"/>';
+    g+='<line x1="'+cx+'" y1="'+(axis-60)+'" x2="'+ix.toFixed(1)+'" y2="'+(axis-ih).toFixed(1)+'" stroke="#7aa6c2" stroke-dasharray="4 3"/>';
+    g+='<line x1="'+ox.toFixed(1)+'" y1="'+(axis-60)+'" x2="'+cx+'" y2="'+axis+'" stroke="#b7c9d6" stroke-dasharray="2 3"/>';
+    g+='<line x1="'+cx+'" y1="'+axis+'" x2="'+ix.toFixed(1)+'" y2="'+(axis-ih).toFixed(1)+'" stroke="#b7c9d6" stroke-dasharray="2 3"/>';
+  }
+  return g+'</svg>';
+}
+function run(){
+  var box=$('out');
+  try{
+    var f=Number($('f').value),d0=Number($('d0').value);
+    var r=OpticsCore.image(f,d0);
+    var kind=$('mode').value==='mirror'?'المرآة':'العدسة';
+    box.innerHTML='<table>'
+      +'<tr><th>بعد الصورة di</th><td class="num">'+n(r.di)+' cm</td></tr>'
+      +'<tr><th>التكبير m</th><td class="num">'+n(r.m)+'</td></tr>'
+      +'<tr><th>نوع الصورة</th><td>'+r.kind+'، '+r.orientation+'، '+r.size+'</td></tr>'
+      +'<tr><th>العلاقة</th><td class="num">1/f = 1/do + 1/di</td></tr>'
+      +'</table>'+diagram(r)
+      +'<p class="hint">'+kind+'، f = '+n(f)+' cm، الجسم على بعد '+n(d0)+' cm. المسافة السالبة معناها الصورة على نفس جانب الجسم (تقديرية).</p>';
+  }catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p>'}
+}
+function runSnell(){
+  var box=$('sout');
+  try{
+    var n1=Number($('n1').value),n2=Number($('n2').value),th=Number($('th').value);
+    var th2=OpticsCore.snell(n1,th,n2);
+    var c=OpticsCore.criticalAngle(n1,n2);
+    box.innerHTML='<table>'
+      +'<tr><th>زاوية الانكسار</th><td class="num">'+n(th2)+'°</td></tr>'
+      +'<tr><th>الزاوية الحرجة</th><td class="num">'+(c===null?'لا توجد (الضوء من الوسط الأقل كثافة)':n(c)+'°')+'</td></tr>'
+      +'<tr><th>سرعة الضوء في الوسط 1</th><td class="num">'+n(299792458/n1)+' m/s</td></tr>'
+      +'</table><p class="hint">قانون سنل: n1 sin θ1 = n2 sin θ2</p>';
+  }catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p>'}
+}
+function runMaker(){
+  var box=$('mout');
+  try{
+    var f=OpticsCore.lensMaker(Number($('nn').value),Number($('r1').value),Number($('r2').value));
+    box.innerHTML='<table><tr><th>البعد البؤري f</th><td class="num">'+n(f)+' cm</td></tr>'
+      +'<tr><th>نوع العدسة</th><td>'+(f>0?'مجمعة (محدبة)':'مفرقة (مقعرة)')+'</td></tr></table>'
+      +'<p class="hint">1/f = (n - 1)(1/R1 - 1/R2)</p>';
+  }catch(e){box.innerHTML='<p class="err">'+esc(e.message)+'</p>'}
+}
+run();runSnell();runMaker();
+</script>
+</html>

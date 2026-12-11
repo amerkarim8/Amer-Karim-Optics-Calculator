@@ -1,0 +1,12 @@
+{
+  "name": "amer-karim-optics-calculator",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Thin lens, spherical mirror and refraction for Thanawiya optics, by Amer Karim",
+  "type": "commonjs",
+  "scripts": {
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "author": "Amer Karim"
+}
