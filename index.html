@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Amer Karim — Optics Calculator</title>
+<style>
+:root{--ink:#13212c;--muted:#5b7085;--line:#d8e1e8;--bg:#f5f8fa;--accent:#0b6f9c;--warn:#a3231b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;color:var(--ink);background:var(--bg);line-height:1.6}
+header{background:var(--ink);color:#fff;padding:18px 20px}
+header h1{margin:0;font-size:1.25rem}
+header p{margin:4px 0 0;color:#b9cddc;font-size:.9rem}
+main{max-width:920px;margin:0 auto;padding:18px}
+section{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:1.05rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+label{display:block;font-weight:600;font-size:.88rem;margin-bottom:4px}
+input,select{width:100%;font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fbfdfe;direction:ltr;text-align:left}
+.hint{color:var(--muted);font-size:.82rem;margin:6px 0 0}
+button{font:inherit;font-weight:600;background:var(--accent);color:#fff;border:0;border-radius:8px;padding:9px 18px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:.92rem;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:right}
+td.num{font-family:ui-monospace,Menlo,Consolas,monospace;direction:ltr;text-align:left}
+.err{color:var(--warn);font-weight:600}
+.big{direction:rtl;text-align:center;background:#f0f7fb;border-radius:8px;padding:10px;margin-top:10px;font-size:1rem}
+.big .ltr{display:inline-block;direction:ltr;unicode-bidi:isolate;font-family:ui-monospace,Menlo,Consolas,monospace}
+footer{color:var(--muted);font-size:.82rem;text-align:center;padding:8px 0 24px}
+</style>
+<header>
+  <h1>Amer Karim — Optics Calculator</h1>
+  <p>مكان الصورة وحجمها، وقوة العدسة، وعدستين ملتصقتين، وانكسار الضوء والزاوية الحرجة</p>
+</header>
+<main>
+<section>
+  <h2>1) الصورة من بُعد الجسم والبعد البؤري</h2>
+  <div class="grid">
+    <div><label for="u">بُعد الجسم (cm)</label><input id="u" value="30"></div>
+    <div><label for="f">البعد البؤري (cm)</label><input id="f" value="10"></div>
+    <div><label for="kind">النوع</label><select id="kind"><option value="lens">عدسة</option><option value="mirror">مرآة مقعرة</option></select></div>
+    <div><label for="R">أو نصف قطر تكوير المرآة (cm)</label><input id="R" value=""></div>
+  </div>
+  <p class="hint">1/f = 1/u + 1/v بالاصطلاح اللي بيعد الحقيقي موجب. لو كتبت نصف قطر المرآة، البعد البؤري = نصفه.</p>
+  <p style="margin-top:12px"><button onclick="runImage()">احسب</button></p>
+  <div id="iout"></div>
+</section>
+
+<section>
+  <h2>2) قوة العدسة بالديوبتر</h2>
+  <div class="grid"><div><label for="pf">البعد البؤري (m)</label><input id="pf" value="0.2"></div></div>
+  <p style="margin-top:12px"><button onclick="runPower()">احسب</button></p>
+  <div id="pout"></div>
+</section>
+
+<section>
+  <h2>3) عدستين ملتصقتين</h2>
+  <div class="grid">
+    <div><label for="f1">بعد العدسة الأولى (m)</label><input id="f1" value="0.2"></div>
+    <div><label for="f2">بعد العدسة التانية (m)</label><input id="f2" value="0.25"></div>
+  </div>
+  <p style="margin-top:12px"><button onclick="runPair()">احسب</button></p>
+  <div id="qout"></div>
+</section>
+
+<section>
+  <h2>4) الانكسار والزاوية الحرجة</h2>
+  <div class="grid">
+    <div><label for="n1">معامل انكسار الوسط الأول</label><input id="n1" value="1.5"></div>
+    <div><label for="n2">معامل انكسار الوسط التاني</label><input id="n2" value="1"></div>
+    <div><label for="ang">زاوية السقوط (درجة)</label><input id="ang" value="30"></div>
+  </div>
+  <p style="margin-top:12px"><button onclick="runBend()">احسب</button></p>
+  <div id="bout"></div>
+</section>
+
+<section>
+  <h2>5) العمق الظاهري</h2>
+  <div class="grid">
+    <div><label for="depth">العمق الحقيقي (m)</label><input id="depth" value="2"></div>
+    <div><label for="n">معامل انكسار الماء</label><input id="n" value="1.33"></div>
+  </div>
+  <p style="margin-top:12px"><button onclick="runDepth()">احسب</button></p>
+  <div id="dout"></div>
+</section>
+<footer>Amer Karim · حاسبة البصريات · كل رقم من lib.js نفسه اللي الاختبارات بتشتغل عليه</footer>
+</main>
+<script src="lib.js"></script>
+<script>
+function num(id){return Number(document.getElementById(id).value);}
+function fail(id,e){document.getElementById(id).innerHTML='<p class="err">'+e.message+'</p>';}
+function row(t,v){return '<tr><th>'+t+'</th><td class="num">'+v+'</td></tr>';}
+
+function focal(){
+  var r=document.getElementById('R').value.trim();
+  if(r!=='') return OpticsCalculator.mirrorFocal(Number(r));
+  return num('f');
+}
+
+function runImage(){
+  try{
+    var im=OpticsCalculator.image(num('u'),focal());
+    if(im.atInfinity){
+      document.getElementById('iout').innerHTML='<div class="big">الصورة في اللانهاية</div>';
+      return;
+    }
+    var kind=im.real?'حقيقية':'تقديرية';
+    var way=im.inverted?'مقلوبة':'معتدلة';
+    var size=im.sameSize?'بنفس الحجم':(im.enlarged?'مكبّرة':'مصغّرة');
+    document.getElementById('iout').innerHTML='<table>'+
+      row('البعد البؤري (cm)',im.focalLength.toFixed(4))+
+      row('بُعد الصورة (cm)',im.imageDistance.toFixed(4))+
+      row('التكبير',im.magnification.toFixed(4))+'</table>'+
+      '<div class="big">'+kind+' · '+way+' · '+size+'</div>';
+  }catch(e){fail('iout',e);}
+}
+
+function runPower(){
+  try{
+    document.getElementById('pout').innerHTML='<div class="big">القوة = <span class="ltr">'+OpticsCalculator.power(num('pf')).toFixed(4)+' D</span></div>';
+  }catch(e){fail('pout',e);}
+}
+
+function runPair(){
+  try{
+    var p=OpticsCalculator.lensesInContact(num('f1'),num('f2'));
+    document.getElementById('qout').innerHTML='<table>'+
+      row('القوة الكلية (D)',p.power.toFixed(4))+
+      row('البعد البؤري المكافئ (m)',p.focalLength.toFixed(6))+'</table>';
+  }catch(e){fail('qout',e);}
+}
+
+function runBend(){
+  try{
+    var b=OpticsCalculator.bend(num('n1'),num('n2'),num('ang'));
+    var html='<table>'+row('زاوية السقوط (درجة)',b.incidence.toFixed(4));
+    if(b.totalInternalReflection){
+      html+='<tr><th>النتيجة</th><td>انعكاس كلي داخلي</td></tr>';
+    }else{
+      html+=row('زاوية الانكسار (درجة)',b.refraction.toFixed(4));
+    }
+    if(b.criticalAngle!==null) html+=row('الزاوية الحرجة (درجة)',b.criticalAngle.toFixed(4));
+    document.getElementById('bout').innerHTML=html+'</table>';
+  }catch(e){fail('bout',e);}
+}
+
+function runDepth(){
+  try{
+    document.getElementById('dout').innerHTML='<div class="big">العمق الظاهري = <span class="ltr">'+OpticsCalculator.apparentDepth(num('depth'),num('n')).toFixed(4)+' m</span></div>';
+  }catch(e){fail('dout',e);}
+}
+</script>
+</html>
