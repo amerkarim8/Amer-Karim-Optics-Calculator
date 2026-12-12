@@ -1,108 +1,105 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
 
 const require = createRequire(import.meta.url);
 const O = require("../lib.js");
-const close = (got, want, tol, label) =>
-  assert.ok(Math.abs(got - want) <= tol, `${label}: got ${got}, expected ${want}`);
 
-test("a converging lens with the object beyond 2f", () => {
-  const i = O.image(10, 20);
-  close(i.di, 20, 1e-12, "image distance");
-  close(i.m, -1, 1e-12, "magnification");
-  assert.equal(i.real, true);
-  assert.equal(i.inverted, true);
-  assert.equal(i.sameSize, true);
-  assert.equal(i.kind, "حقيقية");
-  assert.equal(i.orientation, "مقلوبة");
+const close = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(b)), `${a} should be ${b}`);
+
+test("the power of a lens in dioptres", () => {
+  close(O.power(0.2), 5);
+  close(O.power(-0.25), -4);
+  close(O.power(1), 1);
+  assert.throws(() => O.power(0), /صفر/);
+  assert.throws(() => O.power("far"), /رقم/);
 });
 
-test("the object inside the focal length gives a virtual, magnified, upright image", () => {
-  const i = O.image(10, 5);
-  close(i.di, -10, 1e-12, "image distance is negative");
-  close(i.m, 2, 1e-12, "magnification");
-  assert.equal(i.real, false);
-  assert.equal(i.inverted, false);
-  assert.equal(i.magnified, true);
-  assert.equal(i.kind, "تقديرية");
-  assert.equal(i.orientation, "معتدلة");
+test("a real image from a converging lens", () => {
+  const im = O.image(30, 10);
+  close(im.imageDistance, 15);
+  close(im.magnification, 0.5);
+  assert.equal(im.real, true);
+  assert.equal(im.inverted, true);
+  assert.equal(im.enlarged, false);
+  assert.equal(im.atInfinity, false);
 });
 
-test("a diverging lens always gives a virtual, reduced, upright image", () => {
-  const i = O.image(-10, 20);
-  close(i.di, -20 / 3, 1e-12, "image distance");
-  assert.equal(i.real, false);
-  assert.equal(i.magnified, false);
-  close(i.m, 1 / 3, 1e-12, "magnification is a third");
+test("a virtual image from the same lens when the object is inside the focus", () => {
+  const im = O.image(5, 10);
+  close(im.imageDistance, -10);
+  close(im.magnification, 2);
+  assert.equal(im.real, false);
+  assert.equal(im.inverted, false);
+  assert.equal(im.enlarged, true);
 });
 
-test("the lens equation is satisfied for every image it returns", () => {
-  for (const [f, d] of [[10, 20], [10, 5], [-10, 20], [15, 30], [-15, 40], [25, 60]]) {
-    const i = O.image(f, d);
-    close(1 / f, 1 / d + 1 / i.di, 1e-12, `1/f = 1/do + 1/di for f=${f}, do=${d}`);
-    close(i.m, -i.di / d, 1e-12, "magnification relation");
-  }
+test("an object at twice the focal length gives an image the same size", () => {
+  const im = O.image(20, 10);
+  close(im.imageDistance, 20);
+  close(im.magnification, 1);
+  assert.equal(im.sameSize, true);
 });
 
-test("the lens maker equation and the mirror focal length", () => {
-  close(O.lensMaker(1.5, 0.2, -0.2), 0.2, 1e-12, "equiconvex crown glass");
-  close(O.lensMaker(1.5, 0.1, -0.1), 0.1, 1e-12, "steeper curves, shorter focus");
-  close(O.mirrorFocal(0.4), 0.2, 1e-12, "a concave mirror of radius 0.4 m");
-  close(O.mirrorFocal(-0.4), -0.2, 1e-12, "a convex mirror");
+test("an object at the focus sends the image to infinity", () => {
+  const im = O.image(10, 10);
+  assert.equal(im.atInfinity, true);
+  assert.equal(im.imageDistance, null);
 });
 
-test("Snell's law in both directions", () => {
-  close(O.snell(1, 30, 1.5), Math.asin(0.5 / 1.5) * 180 / Math.PI, 1e-12, "air into glass");
-  close(O.snell(1.5, 30, 1), Math.asin(0.75) * 180 / Math.PI, 1e-12, "glass into air");
-  close(O.snell(1, 0, 1.5), 0, 1e-12, "straight through");
-  close(O.snell(1.33, 40, 1), Math.asin((1.33 * Math.sin(40 * Math.PI / 180)) / 1) * 180 / Math.PI, 1e-12, "water into air");
+test("a concave mirror focuses at half its radius", () => {
+  close(O.mirrorFocal(30), 15);
+  const im = O.image(45, O.mirrorFocal(30));
+  close(im.imageDistance, 22.5);
+  close(im.magnification, 0.5);
+  assert.equal(im.real, true);
 });
 
-test("total internal reflection is refused and the critical angle is named", () => {
-  assert.throws(() => O.snell(1.5, 45, 1), /انعكاس كلي/);
-  close(O.criticalAngle(1.5, 1), Math.asin(1 / 1.5) * 180 / Math.PI, 1e-12, "critical angle for glass to air");
-  close(O.criticalAngle(1.33, 1), Math.asin(1 / 1.33) * 180 / Math.PI, 1e-12, "water to air");
-  assert.equal(O.criticalAngle(1, 1.5), null, "no critical angle going into a denser medium");
+test("two lenses touching add their powers", () => {
+  const pair = O.lensesInContact(0.2, 0.25);
+  close(pair.power, 9);
+  close(pair.focalLength, 1 / 9);
+  close(pair.firstPower, 5);
+  close(pair.secondPower, 4);
+  assert.throws(() => O.lensesInContact(0.2, -0.2), /بيلغوا بعض/);
 });
 
-test("refusals", () => {
-  assert.throws(() => O.image(0, 20), /البعد البؤري/);
-  assert.throws(() => O.image(10, 0), /أكبر من صفر/);
-  assert.throws(() => O.image(10, 10), /اللانهاية/);
-  assert.throws(() => O.lensMaker(0, 0.2, -0.2), /أكبر من صفر/);
-  assert.throws(() => O.lensMaker(1.5, 0, -0.2), /لا يساوي صفر/);
-  assert.throws(() => O.lensMaker(1, 0.2, -0.2), /مستوية القوة/, "n = 1 gives no power");
-  assert.throws(() => O.mirrorFocal(0), /لا يساوي صفر/);
-  assert.throws(() => O.snell(1, 90, 1.5), /بين 0 و 90/);
-  assert.throws(() => O.snell(1, -5, 1.5), /بين 0 و 90/);
-  assert.throws(() => O.snell(0, 30, 1.5), /أكبر من صفر/);
+test("light bending into glass, out of glass, and the angle where it cannot get out", () => {
+  const into = O.bend(1, 1.5, 30);
+  close(into.refraction, 19.4712, 1e-4);
+  assert.equal(into.totalInternalReflection, false);
+  assert.equal(into.criticalAngle, null, "no critical angle going into the denser medium");
+  const out = O.bend(1.5, 1, 30);
+  close(out.refraction, 48.5904, 1e-4);
+  close(out.criticalAngle, 41.8103, 1e-4);
+  const trapped = O.bend(1.5, 1, 50);
+  assert.equal(trapped.totalInternalReflection, true);
+  assert.equal(trapped.refraction, null);
+  close(O.criticalAngle(1.5, 1), 41.8103, 1e-4);
+  assert.throws(() => O.criticalAngle(1, 1.5), /وسط أكثف/);
+  assert.throws(() => O.bend(1, 1.5, 90), /أقل من 90/);
 });
 
-test("Snell is reversible: light retracing its path comes back to the same angle", () => {
-  let seed = 4711;
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  for (let i = 0; i < 200; i += 1) {
-    const n1 = 1 + rnd() * 0.8;
-    const n2 = 1 + rnd() * 0.8;
-    const theta = rnd() * 80;
-    let theta2;
-    try { theta2 = O.snell(n1, theta, n2); } catch { continue; }
-    close(O.snell(n2, theta2, n1), theta, 1e-9, `reversible at n1=${n1}, n2=${n2}`);
-  }
+test("a pool looks shallower than it is", () => {
+  close(O.apparentDepth(2, 1.33), 1.503759, 1e-6);
+  close(O.apparentDepth(1.5, 1.5), 1);
+  assert.throws(() => O.apparentDepth(2, 0), /معامل الانكسار/);
 });
 
-test("magnification sign and size labels agree with each other", () => {
-  let seed = 999;
-  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-  for (let i = 0; i < 200; i += 1) {
-    const f = (rnd() > 0.5 ? 1 : -1) * (5 + rnd() * 50);
-    const d = 1 + rnd() * 100;
-    let img;
-    try { img = O.image(f, d); } catch { continue; }
-    assert.equal(img.inverted, img.m < 0, "inverted means negative magnification");
-    assert.equal(img.real, img.di > 0, "real means a positive image distance");
-    if (img.sameSize) assert.ok(Math.abs(Math.abs(img.m) - 1) < 1e-12);
-    if (img.magnified) assert.ok(Math.abs(img.m) > 1);
-  }
+test("how far the image moves when the object moves", () => {
+  const shift = O.imageShift(30, 15, 10);
+  close(shift.from, 15);
+  close(shift.to, 30);
+  close(shift.shift, 15);
+  assert.throws(() => O.imageShift(10, 15, 10), /اللانهاية/);
+});
+
+test("the file defines the global the page calls, with no module in sight", () => {
+  const source = readFileSync(new URL("../lib.js", import.meta.url), "utf8");
+  const context = vm.createContext({});
+  vm.runInContext(source, context);
+  assert.equal(typeof context.OpticsCalculator, "object");
+  assert.ok(Math.abs(context.OpticsCalculator.power(0.2) - 5) < 1e-12);
 });
